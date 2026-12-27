@@ -305,7 +305,7 @@ private slots:
         QStringList expected;
         for (int i = 0; i < 30; ++i) {
             const auto text = QString("unplaced line %1").arg(i);
-            unplaced << TextBlock { { }, text, { } };
+            unplaced << TextBlock { {}, text, {} };
             expected << text;
         }
         document.setTextBlocks(unplaced);
@@ -423,6 +423,7 @@ private slots:
         p.end();
         Document document;
         document.reset(image, image.size());
+        document.mergeParagraphs = true;
         auto overlay = new Overlay(&document, QGuiApplication::primaryScreen(), !native);
         overlay->resize(image.size());
         overlay->show();

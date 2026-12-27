@@ -1,5 +1,6 @@
 #include "ocr.h"
 #include "overlay.h"
+#include "qr_fixture.h"
 #include <QDir>
 #include <QFile>
 #include <QPainter>
@@ -37,7 +38,8 @@ private slots:
     {
         QTemporaryDir directory;
         runtime(directory.path(),
-            "import sys,json\nn=0\nfor line in sys.stdin:\n n+=1\n "
+            "import sys,json\nn=0\nfor line in sys.stdin.buffer:\n "
+            "h=json.loads(line);sys.stdin.buffer.read(h[\'width\']*h[\'height\']*3)\n n+=1\n "
             "print(json.dumps({'blocks':[{'text':str(n),'bbox':[0.1,0.1,0.5,0.1]}]}),flush=True)\n");
         OcrClient client(nullptr, directory.path());
         QSignalSpy ready(&client, &OcrClient::textReady), failed(&client, &OcrClient::failed);
@@ -55,7 +57,8 @@ private slots:
     {
         QTemporaryDir directory;
         runtime(directory.path(),
-            "import sys,json,time\nfor line in sys.stdin:\n time.sleep(.15)\n "
+            "import sys,json,time\nfor line in sys.stdin.buffer:\n "
+            "h=json.loads(line);sys.stdin.buffer.read(h[\'width\']*h[\'height\']*3)\n time.sleep(.15)\n "
             "print(json.dumps({'blocks':[]}),flush=True)\n");
         OcrClient client(nullptr, directory.path());
         QSignalSpy ready(&client, &OcrClient::textReady), failed(&client, &OcrClient::failed);
@@ -101,7 +104,7 @@ private slots:
         OcrClient client;
         QSignalSpy ready(&client, &OcrClient::textReady), failed(&client, &OcrClient::failed);
         client.request(sample, language);
-        QTRY_VERIFY_WITH_TIMEOUT(ready.size() + failed.size() > 0, 60000);
+        QVERIFY(!ready.isEmpty() || !failed.isEmpty() || ready.wait(10000));
         QCOMPARE(failed.size(), 0);
         const auto blocks = qvariant_cast<QList<TextBlock>>(ready.first()[0]);
         QString result;
@@ -110,6 +113,29 @@ private slots:
         QVERIFY(result.contains(expected));
         qInfo("Local OCR language integration passed: %s, %lld ms", qPrintable(language),
             ready.first()[1].toLongLong());
+    }
+    void realQr()
+    {
+        if (!qEnvironmentVariableIsSet("MOKOU_REAL_OCR"))
+            QSKIP("Opt-in local QR integration");
+        auto sample = qrSample();
+        OcrClient client;
+        QSignalSpy ready(&client, &OcrClient::qrReady), failed(&client, &OcrClient::failed);
+        client.requestQr(sample);
+        QTRY_VERIFY_WITH_TIMEOUT(!ready.isEmpty() || !failed.isEmpty(), 10000);
+        QCOMPARE(failed.size(), 0);
+        QCOMPARE(ready.at(0).first().toStringList(), QStringList { "mokou-qr-local" });
+        auto tight = sample.copy(45, 45, 210, 210);
+        for (int i = 0; i < 2; ++i) {
+            client.requestQr(tight);
+            QTRY_COMPARE_WITH_TIMEOUT(ready.size(), 2 + i, 10000);
+            QCOMPARE(ready.last().first().toStringList(), QStringList { "mokou-qr-local" });
+            tight.invertPixels();
+        }
+        sample.fill(Qt::white);
+        client.requestQr(sample);
+        QTRY_COMPARE_WITH_TIMEOUT(ready.size(), 4, 10000);
+        QVERIFY(ready.last().first().toStringList().isEmpty());
     }
     void realMultilingual()
     {
@@ -120,7 +146,7 @@ private slots:
         const auto sample = image();
         for (int i = 1; i <= 2; ++i) {
             client.request(sample);
-            QTRY_VERIFY_WITH_TIMEOUT(ready.size() + failed.size() >= i, 60000);
+            QVERIFY(ready.size() + failed.size() >= i || ready.wait(10000));
             QCOMPARE(failed.size(), 0);
             const auto blocks = qvariant_cast<QList<TextBlock>>(ready.last()[0]);
             QString text;

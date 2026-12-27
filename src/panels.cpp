@@ -1,6 +1,8 @@
 #include "panels.h"
 #include "ai.h"
+#include "appearance.h"
 #include "document.h"
+#include <QCheckBox>
 #include <QComboBox>
 #include <QDesktopServices>
 #include <QDialogButtonBox>
@@ -8,6 +10,7 @@
 #include <QFileDialog>
 #include <QFormLayout>
 #include <QHBoxLayout>
+#include <QHostAddress>
 #include <QLabel>
 #include <QLineEdit>
 #include <QListWidget>
@@ -23,11 +26,12 @@ SettingsDialog::SettingsDialog(Settings& s, QWidget* parent)
     : QDialog(parent)
 {
     setWindowTitle("Mokou Screenshot · 设置");
-    resize(680, 600);
+    resize(720, 690);
+    styleDialog(this);
     auto main = new QVBoxLayout(this);
     main->setContentsMargins(20, 18, 20, 16);
     main->setSpacing(14);
-    auto heading = new QLabel("偏好设置");
+    auto heading = new QLabel("Mokou   /   偏好设置");
     heading->setStyleSheet("font-size:22px;font-weight:600;");
     main->addWidget(heading);
     auto tabs = new QTabWidget;
@@ -40,7 +44,8 @@ SettingsDialog::SettingsDialog(Settings& s, QWidget* parent)
         auto widget = new QWidget;
         auto form = new QFormLayout(widget);
         form->setContentsMargins(18, 20, 18, 18);
-        form->setVerticalSpacing(16);
+        form->setVerticalSpacing(12);
+        form->setHorizontalSpacing(24);
         form->setFieldGrowthPolicy(QFormLayout::ExpandingFieldsGrow);
         form->setRowWrapPolicy(QFormLayout::WrapLongRows);
         scroll->setWidget(widget);
@@ -48,6 +53,35 @@ SettingsDialog::SettingsDialog(Settings& s, QWidget* parent)
         return form;
     };
     auto general = page("常规与录屏");
+    const auto section = [](QFormLayout* form, const QString& title) {
+        auto label = new QLabel(title);
+        label->setStyleSheet("font-size:15px; font-weight:600; padding:5px 10px; "
+                             "background:rgba(76,169,134,28); border-radius:6px;");
+        form->addRow(label);
+    };
+    const auto toggle = [](QFormLayout* form, const QString& title, bool value) {
+        auto check = new QCheckBox(title);
+        check->setChecked(value);
+        form->addRow(check);
+        return check;
+    };
+    const auto number = [general](const QString& label, int min, int max, int value, const QString& suffix) {
+        auto spin = new QSpinBox;
+        spin->setRange(min, max);
+        spin->setValue(value);
+        spin->setSuffix(suffix);
+        general->addRow(label, spin);
+        return spin;
+    };
+    section(general, "框选与贴图");
+    auto snap = toggle(general, "悬停预览窗口范围，单击框选窗口", s.windowSnap);
+    snap->setObjectName("windowSnap");
+    auto hints = toggle(general, "显示框选操作提示", s.showHints);
+    auto shade = number("选区外暗度", 0, 86, qRound(s.shadeOpacity / 2.55), " %");
+    auto opacity = number("贴图初始不透明度", 20, 100, s.pinOpacity, " %");
+    auto interval = number("滚动截图采样间隔", 250, 2000, s.scrollInterval, " ms");
+    interval->setSingleStep(50);
+    section(general, "保存与历史");
     const auto directory = [&](const QString& name, const QString& value) {
         auto line = new QLineEdit(value);
         auto row = new QHBoxLayout;
@@ -63,6 +97,18 @@ SettingsDialog::SettingsDialog(Settings& s, QWidget* parent)
         return line;
     };
     auto pictures = directory("截图目录", s.imageDirectory);
+    auto compression = new QComboBox;
+    compression->addItems({ "快速无损", "标准无损" });
+    compression->setCurrentIndex(s.pngCompression < 0 ? 1 : 0);
+    general->addRow("PNG 压缩", compression);
+    auto history = number("最近截图", 0, 100, s.historyLimit, " 张");
+    history->setSpecialValueText("不保留历史记录");
+    history->setObjectName("historyLimit");
+    auto note = new QLabel("左键点击托盘查看历史。只记录已保存文件的路径，设为 0 会清空记录，保留原图。");
+    note->setWordWrap(true);
+    general->addRow(note);
+    auto notify = toggle(general, "截图保存后显示通知", s.notifySave);
+    section(general, "录屏与快捷键");
     auto videos = directory("录屏目录", s.videoDirectory);
     auto format = new QComboBox;
     format->addItems({ "MP4", "WebM" });
@@ -73,8 +119,8 @@ SettingsDialog::SettingsDialog(Settings& s, QWidget* parent)
     fps->setValue(s.frameRate);
     fps->setSuffix(" fps");
     general->addRow("录屏帧率", fps);
-    auto shortcutNote = new QLabel("截图快捷键为 PrtScn。需要调整快捷键时，请使用 KDE 系统设置。\n录屏时再按 "
-                                   "PrtScn 即可停止；声音开关默认关闭。");
+    auto shortcutNote = new QLabel("默认使用 PrtScn，保留你在 KDE 中设置的快捷键。\n录屏时再按"
+                                   "截图快捷键即可停止，声音默认关闭。");
     shortcutNote->setWordWrap(true);
     general->addRow(shortcutNote);
     auto kcm = new QPushButton("打开 KDE 快捷键设置");
@@ -82,6 +128,7 @@ SettingsDialog::SettingsDialog(Settings& s, QWidget* parent)
     connect(kcm, &QPushButton::clicked, this,
         [] { QDesktopServices::openUrl(QUrl("systemsettings://kcm_keys")); });
     auto recognition = page("OCR");
+    section(recognition, "文字识别与复制");
     auto backend = new QComboBox;
     backend->setObjectName("ocrBackend");
     backend->addItems({ "RapidOCR（本地）", "视觉 AI（API）" });
@@ -98,10 +145,14 @@ SettingsDialog::SettingsDialog(Settings& s, QWidget* parent)
     language->setEnabled(s.localOcr);
     connect(backend, &QComboBox::currentIndexChanged, language,
         [language](int n) { language->setEnabled(n == 0); });
+    auto merge = toggle(recognition, "复制时自动合并段落内的换行，可在工具栏随时切换", s.mergeParagraphs);
     auto ocrNote = new QLabel("RapidOCR 在本机识别，不发送图片，模型在安装时准备。视觉 AI 使用 AI 页 API "
                               "的视觉模型。\n无法定位的文字显示在选区旁，仍可跨段选择、复制。");
     ocrNote->setWordWrap(true);
     recognition->addRow(ocrNote);
+    auto qrNote = new QLabel("二维码始终在本机解码，需要本地 OCR 运行环境。不会自动访问链接。");
+    qrNote->setWordWrap(true);
+    recognition->addRow(qrNote);
     auto apiPage = page("AI");
     auto nested = new QTabWidget;
     nested->setObjectName("aiTabs");
@@ -111,6 +162,7 @@ SettingsDialog::SettingsDialog(Settings& s, QWidget* parent)
     connectionForm->setRowWrapPolicy(QFormLayout::WrapLongRows);
     nested->addTab(connection, "连接");
     auto base = new QLineEdit(s.api.baseUrl);
+    base->setObjectName("baseUrl");
     base->setPlaceholderText("http://127.0.0.1:8000/v1");
     connectionForm->addRow("API Base URL", base);
     auto model = new QLineEdit(s.api.model);
@@ -119,13 +171,40 @@ SettingsDialog::SettingsDialog(Settings& s, QWidget* parent)
     translator->setPlaceholderText("留空沿用视觉模型，可填同一 API 下的文本模型");
     connectionForm->addRow("翻译模型", translator);
     auto key = new QLineEdit(s.api.key);
+    key->setObjectName("apiKey");
     key->setEchoMode(QLineEdit::Password);
     key->setPlaceholderText("只存本次会话内存");
     connectionForm->addRow("API Key", key);
+    auto environment = toggle(connectionForm, "允许使用 MOKOU_API_KEY 环境变量", s.useEnvironmentKey);
+    auto warning = new QLabel;
+    warning->setWordWrap(true);
+    connectionForm->addRow(warning);
+    auto updateAddress = [base, key, warning, environment, previous = s.api.baseUrl]() mutable {
+        const auto url = AiClient::endpoint(base->text());
+        if (AiClient::endpoint(previous) != url) {
+            key->clear();
+            environment->setChecked(false);
+            key->setPlaceholderText("地址已更改，请重新输入 Key 或启用环境变量");
+        }
+        previous = base->text();
+        const bool insecure
+            = url.scheme() == "http" && url.host() != "localhost" && !QHostAddress(url.host()).isLoopback();
+        warning->setText(insecure ? "此地址使用明文 HTTP，图像、文字和 Key 可能暴露。建议改用 HTTPS。" : "");
+        warning->setVisible(insecure);
+    };
+    updateAddress();
+    connect(base, &QLineEdit::textChanged, this, updateAddress);
+    connect(environment, &QCheckBox::toggled, this, [key](bool checked) {
+        if (checked && key->text().isEmpty())
+            key->setText(qEnvironmentVariable("MOKOU_API_KEY"));
+        if (!checked && key->text() == qEnvironmentVariable("MOKOU_API_KEY"))
+            key->clear();
+    });
     auto target = new QLineEdit(s.targetLanguage);
     connectionForm->addRow("译文／回答语言", target);
-    auto apiNote = new QLabel("翻译只发送 OCR 原文；识图和视觉 OCR 只发送当前选区图片。Key "
-                              "不写普通配置。提示词会保存，请勿在提示词中填写 Key。");
+    auto apiNote = new QLabel(
+        "翻译发送 OCR 文字。使用视觉 OCR 且尚无文字时，图像翻译会先发送选区图片。识图也会发送选区图片。Key "
+        "不写普通配置。提示词会保存，请勿在提示词中填写 Key。");
     apiNote->setWordWrap(true);
     connectionForm->addRow(apiNote);
     auto prompts = new QWidget;
@@ -149,6 +228,7 @@ SettingsDialog::SettingsDialog(Settings& s, QWidget* parent)
     auto translation = prompt("翻译", s.api.translationPrompt);
     auto describe = prompt("识图", s.api.describePrompt);
     auto buttons = new QDialogButtonBox(QDialogButtonBox::Save | QDialogButtonBox::Cancel);
+    buttons->button(QDialogButtonBox::Save)->setObjectName("apply");
     main->addWidget(buttons);
     buttons->button(QDialogButtonBox::Save)->setText("保存");
     buttons->button(QDialogButtonBox::Cancel)->setText("取消");
@@ -173,6 +253,16 @@ SettingsDialog::SettingsDialog(Settings& s, QWidget* parent)
             return;
         }
         Settings candidate = s;
+        candidate.windowSnap = snap->isChecked();
+        candidate.showHints = hints->isChecked();
+        candidate.notifySave = notify->isChecked();
+        candidate.mergeParagraphs = merge->isChecked();
+        candidate.pinOpacity = opacity->value();
+        candidate.shadeOpacity = qRound(shade->value() * 2.55);
+        candidate.scrollInterval = interval->value();
+        candidate.historyLimit = history->value();
+        candidate.pngCompression = compression->currentIndex() == 0 ? 20 : -1;
+        candidate.useEnvironmentKey = environment->isChecked();
         candidate.imageDirectory = pictures->text();
         candidate.videoDirectory = videos->text();
         candidate.frameRate = fps->value();
@@ -202,6 +292,7 @@ CollageDialog::CollageDialog(const QImage& current, QWidget* parent)
 {
     setWindowTitle("Mokou Screenshot · 拼成长图");
     resize(940, 650);
+    styleDialog(this);
     auto main = new QVBoxLayout(this);
     main->addWidget(new QLabel("添加图片后拖动列表调整顺序。预览缩放显示，保存时使用原始分辨率。"));
     auto controls = new QHBoxLayout;
@@ -259,23 +350,21 @@ CollageDialog::CollageDialog(const QImage& current, QWidget* parent)
     connect(gap, &QSpinBox::valueChanged, this, [this] { refresh(); });
     auto buttons = new QDialogButtonBox(QDialogButtonBox::Save | QDialogButtonBox::Cancel);
     buttons->button(QDialogButtonBox::Save)->setText("保存长图并复制");
+    buttons->button(QDialogButtonBox::Save)->setObjectName("apply");
+    buttons->button(QDialogButtonBox::Cancel)->setText("取消");
     main->addWidget(buttons);
     connect(buttons, &QDialogButtonBox::rejected, this, &QDialog::reject);
-    connect(buttons, &QDialogButtonBox::accepted, this, [this] {
-        if (resultImage().isNull())
-            QMessageBox::warning(
-                this, "无法拼接", "请添加图片，并确保结果不超过 1 亿像素、单边不超过 32768 像素。");
-        else
-            accept();
-    });
+    connect(buttons, &QDialogButtonBox::accepted, this, &CollageDialog::saveRequested);
     refresh();
 }
-QImage CollageDialog::resultImage() const
+std::function<QImage()> CollageDialog::composition() const
 {
     QList<QImage> images;
     for (int i = 0; i < list->count(); ++i)
         images << list->item(i)->data(Qt::UserRole).value<QImage>();
-    return Document::stitch(images, direction->currentIndex() == 1, gap->value());
+    return [images, horizontal = direction->currentIndex() == 1, spacing = gap->value()] {
+        return Document::stitch(images, horizontal, spacing);
+    };
 }
 void CollageDialog::refresh()
 {

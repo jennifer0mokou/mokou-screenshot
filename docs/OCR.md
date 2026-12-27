@@ -22,10 +22,10 @@ RapidOCR 3.10.0／ONNX Runtime 1.31.0，使用 CPU 推理。
 
 ## 管道协议
 
-OcrClient 按需启动 worker，使用单行 JSON 的 stdin／stdout。
+OcrClient 按需启动 worker。stdin 先写一行 JSON，紧随 width × height × 3 字节的 RGB888 像素，不带行尾填充。最多 4800 万像素。stdout 每次返回一行 JSON。升级时应用与 worker.py 需同步。
 
 ```json
-{"png":"base64 PNG","language":"multi"}
+{"task":"ocr","width":640,"height":480,"language":"multi"}
 ```
 
 language 可为 multi、french、korean、russian。成功响应：
@@ -33,6 +33,8 @@ language 可为 multi、french、korean、russian。成功响应：
 ```json
 {"coordinate_system":"normalized","box_format":"xywh","blocks":[{"text":"original","bbox":[0.1,0.2,0.5,0.1]}],"elapsed_ms":50}
 ```
+
+task 为 qr 时使用本地 OpenCV QRCodeDetector，将 RGB 转为灰度，给识别副本补白边，尝试多码与单码解码。无结果时反色再补白边重试。响应含 codes 字符串数组，空数组表示未识别到。该任务不加载 OCR 模型。
 
 失败返回稳定错误码。取消会终止 worker；完成后释放请求数据，模型保持待用。真实模型检查：
 

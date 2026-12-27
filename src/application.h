@@ -3,13 +3,21 @@
 #include "document.h"
 #include "recognition.h"
 #include "recorder.h"
+#include "scrollcapture.h"
 #include "settings.h"
+#include "windowsnapshot.h"
+#include <QDeadlineTimer>
 #include <QElapsedTimer>
 #include <QPointer>
 #include <QSystemTrayIcon>
+#include <functional>
 #include <memory>
+class ScrollControls;
+class QDialog;
 class QAction;
 class QMenu;
+class Pin;
+class HistoryDialog;
 class Overlay;
 class QScreen;
 class Application : public QObject
@@ -32,6 +40,20 @@ private:
     Settings settings;
     Document document;
     class Capture capture;
+    ScrollCapture scroll;
+    QPointer<ScrollControls> scrollControls;
+    WindowSnapshot windows;
+    QTimer captureDelay;
+    QDeadlineTimer frameDeadline;
+    QImage frozen;
+    void beginCapture();
+    void presentCapture();
+    void cancelCapture();
+    bool capturePending() const;
+    QList<QPointer<Pin>> pins;
+    QPointer<HistoryDialog> history;
+    QAction *finishScroll, *cancelScroll;
+    bool saving = false;
     RecognitionController recognition;
     Recorder recorder;
     QList<QPointer<Overlay>> overlays;
@@ -44,12 +66,18 @@ private:
     bool recordScheduled = false;
     QRect captureGeometry;
     bool quitting = false, modalOpen = false;
+    void setupTray();
+    void setupRecording();
     void applyEditorPreferences();
     void saveEditorPreferences();
     void openEditor(const QImage& image, bool demo = false);
     void closeEditor();
     void showEditor(bool show);
-    bool saveImage(const QImage& image);
+    void saveImage(std::function<QImage()> compose, QDialog* source = nullptr);
+    void openHistory();
+    void pin(const QImage& image, QPoint center);
+    void startScroll();
+    void resetScroll();
     void runRecognition(AiClient::Task task);
     void cancelScheduledRecording();
     void collage();

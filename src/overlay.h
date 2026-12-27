@@ -18,6 +18,10 @@ public:
     void setRecognitionBusy(bool busy);
 signals:
     void accepted();
+    void copyRequested();
+    void pinRequested();
+    void scrollRequested();
+    void qrRequested();
     void canceled();
     void ocrRequested();
     void translateRequested();
@@ -32,7 +36,9 @@ protected:
     void paintEvent(QPaintEvent*) override;
     void resizeEvent(QResizeEvent*) override;
     void mousePressEvent(QMouseEvent*) override;
+    void leaveEvent(QEvent*) override;
     void mouseMoveEvent(QMouseEvent*) override;
+    void mouseDoubleClickEvent(QMouseEvent*) override;
     void mouseReleaseEvent(QMouseEvent*) override;
     void keyPressEvent(QKeyEvent*) override;
     bool eventFilter(QObject*, QEvent*) override;
@@ -49,12 +55,18 @@ private:
     void layoutReadingPanel();
     void syncResults();
     QPointer<AnnotationInput> textInput;
-    QPointF anchor, pointer;
+    QPointF anchor, pointer { -1, -1 };
     QRectF initialSelection;
     Mark preview;
     QBrush mosaicPreview;
     bool dragging = false, drawing = false, moving = false;
     int edges = 0;
+    enum class DragMark { None, Move, Start, End };
+    DragMark markDrag = DragMark::None;
+    QRectF pickerPopup(QPointF cursor) const;
+    QRectF snapAt(QPointF point) const;
+    void drawMarkSelection(QPainter& painter);
+    bool beginMarkDrag(QPointF point, bool cycle);
     bool recognitionBusy = false;
     void buildToolbar();
     void layoutToolbar();

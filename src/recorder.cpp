@@ -1,4 +1,5 @@
 #include "recorder.h"
+#include "processenvironment.h"
 #include "qwayland-zkde-screencast-unstable-v1.h"
 #include <QDir>
 #include <QFile>
@@ -70,6 +71,7 @@ Recorder::Recorder(QObject* p)
         else if (phase == State::Finishing)
             error("录屏收尾超时，临时数据已保留。");
     });
+    mux.setProcessEnvironment(localProcessEnvironment());
     mux.setProcessChannelMode(QProcess::SeparateChannels);
     connect(&audio, &AudioCapture::failed, this, [this](const QString& reason) {
         if (busy())

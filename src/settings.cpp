@@ -26,12 +26,24 @@ Settings::Settings()
         textColor = savedColor;
     pickerZoom = qBound(4, s.value("editor/pickerZoom", 12).toInt(), 24);
     textBackgroundOpacity = qBound(80, s.value("editor/textBackgroundOpacity", 220).toInt(), 255);
+    readingOpacity = qBound(80, s.value("editor/readingOpacity", 255).toInt(), 255);
+    windowSnap = s.value("editor/windowSnap", true).toBool();
+    showHints = s.value("editor/showHints", true).toBool();
+    notifySave = s.value("storage/notify", true).toBool();
+    mergeParagraphs = s.value("ocr/merge", true).toBool();
+    shadeOpacity = qBound(0, s.value("editor/shade", 145).toInt(), 220);
+    pinOpacity = qBound(20, s.value("editor/pinOpacity", 100).toInt(), 100);
+    historyLimit = qBound(0, s.value("storage/historyLimit", 20).toInt(), 100);
+    scrollInterval = qBound(250, s.value("editor/scrollInterval", 550).toInt(), 2000);
+    pngCompression = s.value("storage/compression", 20).toInt() == -1 ? -1 : 20;
     rapidLanguage = s.value("ocr/language", rapidLanguage).toString();
     if (!QStringList { "multi", "french", "korean", "russian" }.contains(rapidLanguage))
         rapidLanguage = "multi";
     api.translationModel = s.value("api/translationModel").toString();
     localOcr = s.value("ocr/local", true).toBool();
-    api.key = qEnvironmentVariable("MOKOU_API_KEY");
+    useEnvironmentKey = s.value("api/useEnvironmentKey", true).toBool();
+    if (useEnvironmentKey)
+        api.key = qEnvironmentVariable("MOKOU_API_KEY");
     targetLanguage = s.value("api/targetLanguage", targetLanguage).toString();
     videoFormat = s.value("recording/format", videoFormat).toString();
     frameRate = qBound(5, s.value("recording/fps", frameRate).toInt(), 60);
@@ -39,9 +51,20 @@ Settings::Settings()
 bool Settings::save(QString* error) const
 {
     QSettings s;
+    s.setValue("editor/readingOpacity", readingOpacity);
+    s.setValue("editor/windowSnap", windowSnap);
+    s.setValue("editor/showHints", showHints);
+    s.setValue("storage/notify", notifySave);
+    s.setValue("ocr/merge", mergeParagraphs);
+    s.setValue("editor/shade", shadeOpacity);
+    s.setValue("editor/pinOpacity", pinOpacity);
+    s.setValue("storage/historyLimit", historyLimit);
+    s.setValue("editor/scrollInterval", scrollInterval);
+    s.setValue("storage/compression", pngCompression);
     s.setValue("storage/images", imageDirectory);
     s.setValue("storage/videos", videoDirectory);
     s.setValue("api/baseUrl", api.baseUrl);
+    s.setValue("api/useEnvironmentKey", useEnvironmentKey);
     s.setValue("api/model", api.model);
     s.setValue("api/systemPrompt", api.systemPrompt);
     s.setValue("api/ocrPrompt", api.ocrPrompt);

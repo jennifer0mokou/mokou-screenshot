@@ -15,6 +15,7 @@ public:
     }
     bool configured(AiClient::Task task) const;
     void request(AiClient::Task task);
+    void requestQr();
     void cancel();
     void settingsChanged(const Settings& before);
 signals:

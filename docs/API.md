@@ -16,9 +16,11 @@
 
 普通偏好与提示词持久化，Key 不序列化。每项提示词最多 16000 字符。Base URL 不含内嵌账号、查询参数或 fragment；服务需支持标准 Chat Completions 外壳。
 
+更改连接地址会清空当前 Key 并取消使用环境变量。非回环 HTTP 地址会显示明文警告，请优先使用 HTTPS。传输不自动跟随重定向。配置缺失时会打开设置，保存后需重新点击相应操作。OCR、音源查询及媒体进程不继承 MOKOU_API_KEY 或 OPENAI_API_KEY。
+
 ## 翻译
 
-RecognitionController 复用当前 OCR 结果；没有结果时先执行所选 OCR。请求只含文本：
+RecognitionController 复用当前 OCR 结果；没有结果时先执行所选 OCR。使用视觉 OCR 且尚无原文时，按钮显示“图像翻译”，先进行一次图像识别。随后翻译请求只含文本。
 
 ```json
 {

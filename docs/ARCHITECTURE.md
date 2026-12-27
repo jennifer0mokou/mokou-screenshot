@@ -8,7 +8,10 @@ C++20／Qt 6 Widgets 主进程负责桌面交互，按需启动 Python OCR worke
 | --- | --- |
 | main | 程序标识、CLI、单实例 D-Bus、诊断入口；版本来自 CMake |
 | application | 托盘、编辑会话、模态窗口、保存、录屏启动协调 |
-| capture | KWin ScreenShot2 异步捕获与图像管道 |
+| capture／windowsnapshot | KWin ScreenShot2 工作区与区域捕获，按需读取 Plasma 窗口边框和堆叠顺序 |
+| scrollcapture／scrollimage／scrollwidgets | 采集调度、垂直重叠匹配与分片合成、浮动控制和预览 |
+| history／pin | 有限路径索引与异步缩略图，LayerShellQt 贴图 |
+| mark／appearance | 标注命中、移动与裁剪，公共图标和界面样式 |
 | document | 冻结图像、逻辑坐标、标注、撤销、合成缓存、识别结果 |
 | recognition | OCR／翻译／识图的前置配置、调度、取消、结果提交与设置失效 |
 | ai | OpenAI 兼容 HTTP 传输、取消、响应解析 |
@@ -34,16 +37,25 @@ PrtScn → Capture → Document → Overlay
                               └ 识图 → 选区图片 API → Document 描述
 ```
 
-Application 只协调窗口与会话；RecognitionController 协调识别业务；传输客户端不操作窗口。Overlay 从 Document 绘制，通过信号请求外部操作。
+Application 负责协调窗口与会话；RecognitionController 协调识别业务；传输客户端不操作窗口。Overlay 从 Document 绘制，通过信号请求外部操作。
 
 ## 图像与坐标
 
 - 编辑坐标采用虚拟桌面逻辑坐标，desktopOrigin 保存全局原点；每个 Overlay 使用显示器偏移。
+- KWin 管道请求 1 MiB 容量，内核拒绝时保留默认容量。允许数据先于元数据到达。校验尺寸和行跨度后直接读入帧缓冲区，每次事件最多读 4 MiB。只读 QImage 持有缓冲区直到最后一个引用释放，整帧裁切共享图像。
 - 原图保留物理分辨率，裁切时按 image.size／logicalSize 转换。录屏交给 KWin 的仍是全局逻辑坐标。
-- 标注以向量保存，渲染缓存按 contentRevision 更新。每笔记录创建时的选区裁切，预览与导出共用 paintMark。
+- 标注以向量保存。按 renderedCount 增量绘制追加的笔画，修改已有笔画时重建合成缓存，未标注时直接返回原图。每笔记录创建时的选区裁切，预览与导出共用 paintMark。
 - 马赛克用 QPen 的纹理画笔，沿 QPainterPath 涂抹；采样此前已合成画面，保留先前遮挡。纹理网格固定为约 12 逻辑像素，预览纹理在按下时生成一次。
 - 文字标注保存 QFont、颜色和基线；OCR／译文及面板是阅读层。
 - 拼图按物理像素布局，预览只分配预览画布，导出才分配完整图像。
+
+拖动选区时重绘新旧遮罩差异、边框、控制点和尺寸提示。连续画笔和马赛克重绘新增线段，取色重绘新旧放大镜区域。结束交互时统一刷新。
+
+历史窗口按当前可见行串行解码缩略图。每次完成后重新检查视口，使用 QPersistentModelIndex 应对加载期间的移除和清空。历史索引只保存路径。
+
+窗口检测复用一条 Plasma 窗口管理协议绑定，仅在截图期间请求堆叠列表和各窗口几何信息，忽略最小化、跳过任务栏及不属于当前桌面或活动的窗口。编辑器只接收裁剪到虚拟桌面的矩形。协议或几何不可用时仍可拖选。
+
+滚动截图调用 CaptureArea。每次匹配只比较上一张有效帧与新帧，跳过两侧与上下固定边缘，预计算相邻行的灰度差，要求带纹理的行能确定唯一向下位移。以相邻两帧重叠区的中线为接缝，保存上一帧尚未输出的行和最新整帧。结束请求到达时先等在途采样处理完，再补采一次，最后统一拼接。匹配和合成移至后台，同一时间只处理一次采样。单边上限 32768 像素，总量上限一亿像素，最多追加 500 段。45 秒没有新增内容会结束采集。预览直接从合成图绘制当前可见部分，避免为整张长图再分配一份预览像素。
 
 ## 状态与生命周期
 
@@ -56,6 +68,8 @@ Application 只协调窗口与会话；RecognitionController 协调识别业务�
 | Application | editorGeneration 隔离旧窗口；recordingRequest 隔离延迟启动 |
 | Application | 进入设置／拼图先取消待启动录屏，再进入模态事件循环 |
 | Capture | 独立请求代号、超时、文件描述符；迟到回调不进入新请求 |
+| ScrollCapture | 每次取消推进代号，忽略过期匹配和合成结果，预览可返回原编辑会话 |
+| Application | saving 期间禁用重复操作，后台合成、编码和原子写入，主线程更新历史及剪切板。失败恢复编辑器或预览 |
 | Recorder | Idle → Starting → Recording → Finishing → Idle；退出先完成文件 |
 
 录屏编码对象停止前保留临时目录。最终封装写完整临时文件后重命名发布，失败数据保留。静止画面用 setts 延长末包，保留 PTS／DTS，视频不重新编码。

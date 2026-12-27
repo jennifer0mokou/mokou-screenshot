@@ -1,9 +1,13 @@
 #include "audiocapture.h"
+#include "processenvironment.h"
 #include <QStandardPaths>
 AudioCapture::AudioCapture(QObject* parent)
     : QObject(parent)
 {
     deadline.setSingleShot(true);
+    const auto environment = localProcessEnvironment();
+    query.setProcessEnvironment(environment);
+    encoder.setProcessEnvironment(environment);
     query.setStandardErrorFile(QProcess::nullDevice());
     encoder.setStandardOutputFile(QProcess::nullDevice());
     encoder.setStandardErrorFile(QProcess::nullDevice());

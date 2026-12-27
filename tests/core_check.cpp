@@ -34,6 +34,20 @@ private slots:
         d.setSelection(QRectF(-10, -10, 30, 30));
         QCOMPARE(d.selection, QRectF(0, 0, 20, 20));
     }
+    void fractionalWindowBoundary()
+    {
+        QImage image(1500, 1200, QImage::Format_RGB32);
+        image.fill(Qt::white);
+        Document d;
+        d.reset(image, QSize(1000, 800));
+        d.setSelection({ 155, 220, 690, 360 });
+        QCOMPARE(d.crop().size(), QSize(1035, 540));
+        QCOMPARE(d.pixelAt({ 999.9, 799.9 }), QPoint(1499, 1199));
+        QCOMPARE(d.pixelAt({ 1, 1 }), QPoint(1, 1));
+        QVERIFY(!image.rect().contains(d.pixelAt({ 1000, 800 })));
+        const auto left = d.pixelRect({ 0, 0, 155, 800 });
+        QCOMPARE(left.right() + 1, d.pixelRect(d.selection).left());
+    }
     void redactAndUndo()
     {
         QImage image(200, 100, QImage::Format_RGB32);
@@ -62,7 +76,7 @@ private slots:
         QCOMPARE(vertical.size(), QSize(20, 42));
         QCOMPARE(vertical.pixelColor(5, 20), QColor(Qt::blue));
         QCOMPARE(Document::stitch({ a, b }, true).size(), QSize(30, 30));
-        QVERIFY(Document::stitch({ }, false).isNull());
+        QVERIFY(Document::stitch({}, false).isNull());
     }
     void mosaicKeepsEarlierRedaction()
     {
@@ -199,17 +213,17 @@ private slots:
     {
         Document document;
         Settings settings;
-        settings.api = { };
+        settings.api = {};
         settings.localOcr = false;
         settings.api.baseUrl = "http://127.0.0.1:1/v1";
         settings.api.translationModel = "text";
         RecognitionController controller(document, settings);
         QVERIFY(!controller.configured(AiClient::Translate));
-        document.setTextBlocks({ { QRectF(.1, .1, .5, .1), "cached", { } } });
+        document.setTextBlocks({ { QRectF(.1, .1, .5, .1), "cached", {} } });
         QVERIFY(controller.configured(AiClient::Translate));
         QVERIFY(!controller.configured(AiClient::Ocr));
         QVERIFY(!controller.configured(AiClient::Describe));
-        document.setTextBlocks({ });
+        document.setTextBlocks({});
         settings.localOcr = true;
         QVERIFY(controller.configured(AiClient::Translate));
     }
@@ -273,7 +287,10 @@ private slots:
         QImage image(48, 32, QImage::Format_RGB32);
         image.fill(QColor("#9ee0bf"));
         QString path, error;
-        QVERIFY(ImageOutput::saveAndCopy(image, directory.path(), &path, &error));
+        const auto result = ImageOutput::write(image, directory.path());
+        QVERIFY(result.error.isEmpty());
+        ImageOutput::copy(image, result.png);
+        path = result.path;
         QCOMPARE(QImage(path), image);
         QFile file(path);
         QVERIFY(file.open(QIODevice::ReadOnly));
@@ -339,7 +356,7 @@ private slots:
         settings.api.translationModel = "mock-text";
         settings.api.systemPrompt = "custom system prompt";
         settings.api.translationPrompt = "custom translation style";
-        const QList<TextBlock> original { { QRectF(.1, .2, .3, .4), "test", { } } };
+        const QList<TextBlock> original { { QRectF(.1, .2, .3, .4), "test", {} } };
         if (translate)
             client.translate(original, settings);
         else
@@ -383,7 +400,7 @@ private slots:
         QTcpServer server;
         QVERIFY(server.listen(QHostAddress::LocalHost));
         Settings settings;
-        settings.api = { QString("http://127.0.0.1:%1/v1").arg(server.serverPort()), "mock", { } };
+        settings.api = { QString("http://127.0.0.1:%1/v1").arg(server.serverPort()), "mock", {} };
         QImage image(8, 8, QImage::Format_RGB32);
         image.fill(Qt::white);
         auto client = std::make_unique<AiClient>();

@@ -25,7 +25,7 @@ int main(int argc, char** argv)
     parser.addHelpOption();
     parser.addVersionOption();
     parser.addOptions({ { { "c", "capture" }, "唤起区域截图" }, { { "s", "settings" }, "打开设置" },
-        { "background", "在托盘待命" }, { "stop", "停止录屏并保存" },
+        { "background", "在托盘待命" }, { "stop", "停止录屏或完成滚动截图" },
         { "quit", "正常退出，完成正在录制的文件" }, { "demo", "打开演示画布" },
         { "capture-check", "诊断：捕获桌面到指定 PNG 后退出", "file" },
         { "record-check", "诊断：录制主屏幕中心区域两秒后退出", "directory" },
@@ -46,7 +46,7 @@ int main(int argc, char** argv)
             QTextStream(stderr) << s << Qt::endl;
             app.exit(1);
         });
-        QTimer::singleShot(0, &capture, &Capture::start);
+        QTimer::singleShot(0, &capture, [&capture] { capture.start(); });
         return app.exec();
     }
     if (parser.isSet("record-check")) {

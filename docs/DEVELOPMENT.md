@@ -27,7 +27,7 @@ ctest --test-dir build --output-on-failure
 | --settings | 设置 |
 | --background | 托盘待命 |
 | --demo | 合成画布 |
-| --stop | 停止录屏 |
+| --stop | 停止录屏或完成滚动截图 |
 | --quit | 正常退出，先完成活动录屏 |
 
 第二次启动通过用户 D-Bus 转交现有实例。桌面 ID 为 io.github.fedokou.MokouScreenshot；真实捕获与录屏使用安装后的 mokou-screenshot。
@@ -37,10 +37,12 @@ ctest --test-dir build --output-on-failure
 | 程序 | 覆盖 |
 | --- | --- |
 | core-check | 坐标、图像合成、拼图、输出、API、结果失效与视频时长 |
+| features-check | 窗口、标注重选、历史、贴图、段落与滚动拼接 |
 | editor-check | 框选、标注、跨框选择、展开文字、菜单与识图卡片 |
 | lifecycle-check | 私有 D-Bus、设置、会话与识别流程、延迟录屏 |
 | audio-check | 模拟音源与 FFmpeg 的异步生命周期 |
 | ocr-check | 模拟 worker；可选真实模型 |
+| desktop-check | 仅在独立 KWin 中运行，覆盖托盘历史、窗口框选、识别和滚动预览 |
 | repository-check | 隔离安装／卸载、文档链接与脚本语法 |
 
 默认检查使用临时配置、私有 D-Bus 和模拟进程。控制流程改动运行 ctest；桌面交互改动补真实 Wayland 检查：
@@ -48,7 +50,22 @@ ctest --test-dir build --output-on-failure
 ```bash
 mkdir -p .artifacts
 MOKOU_NATIVE_CHECK=1 MOKOU_PREVIEW="$PWD/.artifacts/editor.png" \
-  ./build/editor-check -platform wayland
+  ./build/editor-check -platform wayland selectAdjustAnnotateAndRead
+./build/features-check -platform wayland pin nativeWindowFrames
+
+# 依赖 kwin_wayland、kscreen-doctor 和 dbus-run-session。在独立虚拟桌面测试两种缩放
+./tests/virtual_scroll.sh
+
+# 在选窗后追加本地二维码和中英文 OCR 复制检查，使用匹配当前源码的 worker.py
+MOKOU_REAL_OCR=1 MOKOU_OCR_DIR="$HOME/.local/share/mokou-screenshot/ocr" \
+  ./tests/virtual_scroll.sh
+```
+
+离屏性能抽样使用固定随机种子生成 4K 画布。按需构建，输出各操作的中位耗时，单位为毫秒。建议同一台机器、同一构建模式交替运行前后两版。性能抽样不设置 CI 时间阈值。
+
+```bash
+cmake --build build --target editor-benchmark --parallel 4
+./build/editor-benchmark
 ```
 
 截图／录屏诊断会捕获当前桌面，结果保存在指定路径：

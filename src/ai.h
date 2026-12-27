@@ -1,7 +1,6 @@
 #pragma once
 #include "document.h"
 #include "settings.h"
-#include <QJsonValue>
 #include <QNetworkAccessManager>
 #include <QPointer>
 class QNetworkReply;
@@ -17,7 +16,7 @@ public:
     void cancel();
     bool busy() const
     {
-        return !reply.isNull();
+        return preparing || !reply.isNull();
     }
     static QUrl endpoint(const QString& base);
 signals:
@@ -27,8 +26,10 @@ signals:
     void busyChanged(bool busy);
 
 private:
-    void send(Task task, const QJsonValue& content, const Settings& settings,
-        const QList<TextBlock>& source = { }, const QSize& imageSize = { });
+    void send(Task task, const QByteArray& body, const Settings& settings,
+        const QList<TextBlock>& source = {}, const QSize& imageSize = {});
+    bool preparing = false;
+    quint64 generation = 0;
     QNetworkAccessManager network;
     QPointer<QNetworkReply> reply;
 };

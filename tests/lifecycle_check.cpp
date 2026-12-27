@@ -1,7 +1,9 @@
 #include "application.h"
+#include "history.h"
 #include "panels.h"
 #include "textoverlay.h"
 #include <QApplication>
+#include <QClipboard>
 #include <QComboBox>
 #include <QDialogButtonBox>
 #include <QDir>
@@ -12,6 +14,7 @@
 #include <QJsonObject>
 #include <QKeyEvent>
 #include <QLabel>
+#include <QMimeData>
 #include <QPlainTextEdit>
 #include <QPushButton>
 #include <QScopeGuard>
@@ -40,6 +43,55 @@ private:
         QCoreApplication::sendEvent(widget, &escape);
     }
 private slots:
+    void saveThenCopyOnly()
+    {
+        QTemporaryDir directory;
+        QVERIFY(directory.isValid());
+        QSettings config;
+        const auto clear = qScopeGuard([&] {
+            config.clear();
+            config.sync();
+        });
+        const auto path = directory.filePath("screenshots");
+        config.setValue("storage/images", path);
+        config.setValue("storage/notify", false);
+        QFile blocker(path);
+        QVERIFY(blocker.open(QIODevice::WriteOnly));
+        blocker.close();
+        Application controller;
+        const auto select = [](QWidget* overlay) {
+            QTest::mousePress(overlay, Qt::LeftButton, {}, QPoint(40, 100));
+            QTest::mouseRelease(overlay, Qt::LeftButton, {}, QPoint(500, 350));
+        };
+        controller.demo();
+        auto overlay = visibleOverlay();
+        QVERIFY(overlay);
+        select(overlay);
+        QTest::keyClick(overlay, Qt::Key_Return);
+        QCOMPARE(controller.Status(), QString("saving"));
+        QTRY_COMPARE(controller.Status(), QString("editing"));
+        QVERIFY(overlay->isEnabled());
+        QVERIFY(blocker.remove());
+        QTest::keyClick(overlay, Qt::Key_Return);
+        QTRY_COMPARE(controller.Status(), QString("idle"));
+        const auto saved = History::entries(path, 20);
+        QCOMPARE(saved.size(), 1);
+        QFile file(saved.first());
+        QVERIFY(file.open(QIODevice::ReadOnly));
+        auto clipboard = QApplication::clipboard();
+        QCOMPARE(file.readAll(), clipboard->mimeData()->data("image/png"));
+        QCOMPARE(clipboard->image().size(), QSize(460, 250));
+        clipboard->clear();
+        controller.demo();
+        overlay = visibleOverlay();
+        QVERIFY(overlay);
+        select(overlay);
+        QTest::keyClick(overlay, Qt::Key_C, Qt::ControlModifier);
+        QCOMPARE(controller.Status(), QString("idle"));
+        QCOMPARE(clipboard->image().size(), QSize(460, 250));
+        QCOMPARE(QDir(path).entryList(QDir::Files).size(), 1);
+        QCOMPARE(History::entries(path, 20), saved);
+    }
     void settingsRoundTrip()
     {
         QSettings config;
@@ -66,6 +118,7 @@ private slots:
         if (!preview.isEmpty()) {
             SettingsDialog view(loaded);
             view.show();
+            QVERIFY(view.grab().save(preview + "-general.png"));
             view.findChild<QTabWidget*>("settingsTabs")->setCurrentIndex(1);
             QVERIFY(view.grab().save(preview));
             QVERIFY(view.grab().save(preview + "-ocr.png"));
@@ -92,7 +145,8 @@ private slots:
         QFile script(directory.path() + "/worker.py");
         QVERIFY(script.open(QIODevice::WriteOnly));
         QByteArray workerScript(
-            "import sys,json\nn=0\nfor line in sys.stdin:\n n+=1\n "
+            "import sys,json\nn=0\nfor line in sys.stdin.buffer:\n "
+            "h=json.loads(line);sys.stdin.buffer.read(h[\'width\']*h[\'height\']*3)\n n+=1\n "
             "print(json.dumps({'blocks':[{'text':'line'+str(n),'bbox':[.1,.1,.5,.08]}]}),flush=True)\n");
         if (unplaced)
             workerScript.replace("[.1,.1,.5,.08]", "[10,20,30,40]");
@@ -278,6 +332,9 @@ private slots:
 int main(int argc, char** argv)
 {
     QTemporaryDir sandbox;
+    if (!sandbox.isValid())
+        return 1;
+    qunsetenv("MOKOU_API_KEY");
     qputenv("XDG_CONFIG_HOME", (sandbox.path() + "/config").toUtf8());
     qputenv("XDG_DATA_HOME", (sandbox.path() + "/data").toUtf8());
     qputenv("XDG_CACHE_HOME", (sandbox.path() + "/cache").toUtf8());

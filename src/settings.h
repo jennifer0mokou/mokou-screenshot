@@ -25,6 +25,17 @@ struct Settings {
     QColor textColor = QColor("#ff647c");
     int pickerZoom = 12;
     int textBackgroundOpacity = 220;
+    int readingOpacity = 255;
+    int shadeOpacity = 145;
+    int historyLimit = 20;
+    int pinOpacity = 100;
+    int scrollInterval = 550;
+    int pngCompression = 20;
+    bool windowSnap = true;
+    bool mergeParagraphs = true;
+    bool showHints = true;
+    bool notifySave = true;
+    bool useEnvironmentKey = true;
     Settings();
     bool save(QString* error) const;
 };

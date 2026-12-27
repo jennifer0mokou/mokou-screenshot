@@ -1,6 +1,5 @@
 #include "shortcuts.h"
 #include <KGlobalAccel>
-#include <KGlobalShortcutInfo>
 #include <QAction>
 #include <QDBusConnection>
 #include <QDBusConnectionInterface>
@@ -20,17 +19,16 @@ bool registerPrintShortcut(QAction* action, QString* error)
     }
     const QKeySequence print(Qt::Key_Print);
     auto accelerator = KGlobalAccel::self();
-    accelerator->setDefaultShortcut(action, { print }, KGlobalAccel::NoAutoloading);
-    for (const auto& owner : KGlobalAccel::globalShortcutsByKey(print))
-        if (owner.componentUniqueName() != action->property("componentName").toString()
-            || owner.uniqueName() != action->objectName()) {
-            accelerator->setShortcut(action, { }, KGlobalAccel::NoAutoloading);
-            *error = "PrtScn 被其他应用占用，请在 KDE 快捷键设置中调整。";
-            return false;
-        }
-    if (!accelerator->setShortcut(action, { print }, KGlobalAccel::NoAutoloading)) {
-        *error = "无法注册 PrtScn，请检查 KDE 快捷键设置。";
+    // Autoloading preserves the user's assignment, including an explicit unbind.
+    accelerator->setDefaultShortcut(action, { print });
+    if (!accelerator->setShortcut(action, { print }) || accelerator->shortcut(action).isEmpty()) {
+        *error = "未绑定截图快捷键，请在 KDE 快捷键设置中调整。";
         return false;
     }
     return true;
+}
+QString captureShortcut(QAction* action)
+{
+    const auto keys = KGlobalAccel::self()->shortcut(action);
+    return keys.isEmpty() ? QString("托盘菜单") : keys.first().toString(QKeySequence::NativeText);
 }

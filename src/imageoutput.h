@@ -1,8 +1,14 @@
 #pragma once
 #include <QImage>
 #include <QString>
-// Saves the exact same PNG bytes that are offered to clipboard consumers.
 namespace ImageOutput
 {
-bool saveAndCopy(const QImage& image, const QString& directory, QString* savedPath, QString* error);
+struct Result {
+    QImage image;
+    QByteArray png;
+    QString path, error;
+};
+QByteArray encode(const QImage& image, int compression = 20);
+Result write(const QImage& image, const QString& directory, int compression = 20);
+void copy(const QImage& image, const QByteArray& png = {});
 }

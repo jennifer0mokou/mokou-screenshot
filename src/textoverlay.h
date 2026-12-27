@@ -14,6 +14,12 @@ public:
         const QRect& available, int opacity);
     QString plainText() const;
     QString selectedText() const;
+    QString copyText(bool allIfEmpty = false) const;
+    void setMergeParagraphs(bool value)
+    {
+        mergeParagraphs = value;
+    }
+    void paintBackgrounds(QPainter& painter) const;
     QRectF blockBounds(int index) const;
     bool truncated(int index) const;
     void selectAll();
@@ -31,6 +37,7 @@ protected:
     bool event(QEvent*) override;
 
 private:
+    bool mergeParagraphs = false;
     struct State;
     std::unique_ptr<State> state;
     int positionAt(const QPointF& point) const;

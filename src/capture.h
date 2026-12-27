@@ -10,7 +10,7 @@ class Capture : public QObject
 public:
     explicit Capture(QObject* parent = nullptr);
     ~Capture() override;
-    void start();
+    void start(const QRect& area = {});
     void cancel();
     bool busy() const
     {
@@ -25,11 +25,15 @@ private:
     int fd = -1;
     bool eof = false;
     QByteArray bytes;
-    QVariantMap meta;
+    QSize dimensions;
+    int stride = 0;
+    QImage::Format format = QImage::Format_Invalid;
+    qsizetype received = 0;
+    bool prepare(const QVariantMap& meta);
     QSocketNotifier* notifier = nullptr;
     QTimer timeout;
     void readAvailable();
-    void finishIfReady();
+    void finish();
     void fail(const QString& reason);
     void cleanup();
 };

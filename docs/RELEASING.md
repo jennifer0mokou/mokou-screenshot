@@ -5,7 +5,7 @@
 3. 检查暂存内容后提交，用 Git 的已提交树生成源码包。
 
 ```bash
-version=0.4.3
+version=0.5.2
 mkdir -p dist
 git archive --format=tar.gz --prefix="mokou-screenshot-$version/" \
   -o "dist/mokou-screenshot-$version.tar.gz" HEAD

@@ -25,10 +25,14 @@ ReadingPanel::ReadingPanel(QWidget* parent)
     auto main = new QVBoxLayout(this);
     main->setContentsMargins(12, 10, 12, 12);
     auto header = new QHBoxLayout;
-    auto title = new QLabel("识图");
+    title = new QLabel("识图");
     header->addWidget(title, 1);
     auto copy = new QPushButton("复制");
     header->addWidget(copy);
+    auto close = new QPushButton("关闭");
+    close->setToolTip("关闭结果，继续编辑截图");
+    header->addWidget(close);
+    connect(close, &QPushButton::clicked, this, &ReadingPanel::dismissed);
     main->addLayout(header);
     content = new QPlainTextEdit;
     content->setObjectName("readingContent");
@@ -38,12 +42,30 @@ ReadingPanel::ReadingPanel(QWidget* parent)
     font.setPixelSize(14);
     content->setFont(font);
     main->addWidget(content, 1);
-    connect(copy, &QPushButton::clicked, this,
-        [this] { QApplication::clipboard()->setText(content->toPlainText()); });
+    connect(copy, &QPushButton::clicked, this, &ReadingPanel::copyText);
+    content->installEventFilter(this);
     hide();
 }
-void ReadingPanel::present(const QString& text)
+void ReadingPanel::copyText()
 {
+    if (content->textCursor().hasSelection())
+        content->copy();
+    else
+        QApplication::clipboard()->setText(content->toPlainText());
+    emit copied();
+}
+bool ReadingPanel::eventFilter(QObject* object, QEvent* event)
+{
+    if (object == content && event->type() == QEvent::KeyPress
+        && static_cast<QKeyEvent*>(event)->matches(QKeySequence::Copy)) {
+        copyText();
+        return true;
+    }
+    return QFrame::eventFilter(object, event);
+}
+void ReadingPanel::present(const QString& text, bool qr)
+{
+    title->setText(qr ? "二维码 · 本地识别" : "识图");
     if (content->toPlainText() != text)
         content->setPlainText(text);
     show();

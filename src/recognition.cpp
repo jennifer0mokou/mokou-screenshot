@@ -17,6 +17,15 @@ RecognitionController::RecognitionController(Document& doc, Settings& preference
         if (busy() && document.revision != revision)
             cancel();
     });
+    connect(&ocr, &OcrClient::qrReady, this, [this](const QStringList& codes) {
+        if (document.revision != revision)
+            return;
+        if (!codes.isEmpty() || document.showingQr())
+            document.setDescription(codes.join("\n\n"), true);
+        emit statusChanged(codes.isEmpty()
+                ? "未找到二维码，请框住完整图案并保留四周白边。"
+                : QString("识别到 %1 个二维码 · Ctrl+C 复制内容，不自动打开").arg(codes.size()));
+    });
     connect(&ocr, &OcrClient::textReady, this, &RecognitionController::receiveOcr);
     connect(&ai, &AiClient::textReady, this, [this](AiClient::Task task, const QList<TextBlock>& blocks) {
         if (document.revision != revision)
@@ -71,18 +80,32 @@ void RecognitionController::request(AiClient::Task task)
         translate();
     } else {
         translateAfterOcr = task == AiClient::Translate;
-        emit statusChanged("正在识别文字…");
+        emit statusChanged(settings.localOcr
+                ? "正在本地识别文字…"
+                : "视觉 OCR · 正向 " + AiClient::endpoint(settings.api.baseUrl).host() + " 发送选区图像…");
         if (settings.localOcr)
             ocr.request(document.crop(), settings.rapidLanguage);
         else
             ai.request(AiClient::Ocr, document.crop(), settings);
     }
 }
+void RecognitionController::requestQr()
+{
+    if (busy() || document.selection.isEmpty())
+        return;
+    revision = document.revision;
+    translateAfterOcr = false;
+    emit statusChanged("正在本地识别二维码…");
+    ocr.requestQr(document.crop());
+}
 void RecognitionController::cancel()
 {
+    const bool wasBusy = busy();
     translateAfterOcr = false;
     ai.cancel();
     ocr.cancel();
+    if (wasBusy)
+        emit statusChanged("已取消识别。");
 }
 void RecognitionController::receiveOcr(const QList<TextBlock>& blocks, qint64 milliseconds)
 {
@@ -121,10 +144,10 @@ void RecognitionController::settingsChanged(const Settings& before)
         || before.rapidLanguage != settings.rapidLanguage
         || (!settings.localOcr && (apiChanged || old.ocrPrompt != now.ocrPrompt));
     if (ocrChanged)
-        document.setTextBlocks({ });
+        document.setTextBlocks({});
     else if (languageChanged || apiChanged || old.translationModel != now.translationModel
         || old.translationPrompt != now.translationPrompt)
         document.clearTranslations();
-    if (languageChanged || apiChanged || old.describePrompt != now.describePrompt)
+    if (!document.showingQr() && (languageChanged || apiChanged || old.describePrompt != now.describePrompt))
         document.clearDescription();
 }

@@ -2,11 +2,11 @@
 
 import ast
 import os
-from pathlib import Path
 import re
 import subprocess
 import tempfile
 import unittest
+from pathlib import Path
 
 ROOT = Path(__file__).resolve().parents[1]
 
@@ -26,7 +26,7 @@ class RepositoryCheck(unittest.TestCase):
                     )
         for path in [*ROOT.glob("ocr/*.py"), Path(__file__)]:
             ast.parse(path.read_text(), filename=str(path))
-        for path in ROOT.glob("scripts/*.sh"):
+        for path in [*ROOT.glob("scripts/*.sh"), *ROOT.glob("tests/*.sh")]:
             subprocess.run(["bash", "-n", str(path)], check=True)
 
     def test_install_without_ocr_and_uninstall(self):
@@ -55,9 +55,12 @@ class RepositoryCheck(unittest.TestCase):
                 check=True,
                 capture_output=True,
             )
-            autostart = root / "config/autostart/io.github.fedokou.MokouScreenshot.desktop"
+            autostart = (
+                root / "config/autostart/io.github.fedokou.MokouScreenshot.desktop"
+            )
             self.assertIn(
-                f'Exec="{prefix}/bin/mokou-screenshot" --background', autostart.read_text()
+                f'Exec="{prefix}/bin/mokou-screenshot" --background',
+                autostart.read_text(),
             )
             self.assertFalse((prefix / "share/mokou-screenshot/ocr/venv").exists())
             # The uninstall list must preserve user content, settings and the OCR environment.
@@ -90,12 +93,15 @@ class RepositoryCheck(unittest.TestCase):
         environment = {**os.environ, "MOKOU_INSTALL_PREFIX": "relative-prefix"}
         result = subprocess.run(
             [str(ROOT / "scripts/install.sh"), "--without-ocr"],
+            check=False,
             env=environment,
             capture_output=True,
         )
         self.assertEqual(result.returncode, 2)
         result = subprocess.run(
-            [str(ROOT / "scripts/install.sh"), "--unknown"], capture_output=True
+            [str(ROOT / "scripts/install.sh"), "--unknown"],
+            check=False,
+            capture_output=True,
         )
         self.assertEqual(result.returncode, 2)
 

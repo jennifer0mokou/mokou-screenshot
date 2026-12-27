@@ -2,6 +2,7 @@
 #include "settings.h"
 #include <QDialog>
 #include <QImage>
+#include <functional>
 class QListWidget;
 class QLabel;
 class QComboBox;
@@ -17,7 +18,9 @@ class CollageDialog : public QDialog
     Q_OBJECT
 public:
     CollageDialog(const QImage& current, QWidget* parent = nullptr);
-    QImage resultImage() const;
+    std::function<QImage()> composition() const;
+signals:
+    void saveRequested();
 
 private:
     QListWidget* list;

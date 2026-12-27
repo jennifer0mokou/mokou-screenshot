@@ -2,6 +2,7 @@
 #include "document.h"
 #include <QFrame>
 #include <QPointer>
+#include <functional>
 class QLabel;
 class QToolButton;
 class QVBoxLayout;
@@ -14,7 +15,9 @@ public:
     void setStatus(const QString& text);
     void setBusy(bool busy);
     void positionOptions();
+    void editMark();
     void closeOptions();
+    bool finishMarkEdit();
 signals:
     void toolRequested(Document::Tool tool);
     void ocrRequested();
@@ -24,6 +27,10 @@ signals:
     void collageRequested();
     void recordRequested(bool systemAudio, bool microphone);
     void accepted();
+    void copyRequested();
+    void pinRequested();
+    void scrollRequested();
+    void qrRequested();
     void canceled();
     void cancelRecognitionRequested();
     void preferencesChanged();
@@ -41,7 +48,13 @@ private:
     QWidget* optionAnchor = nullptr;
     QLabel* status;
     QToolButton* cancelTask;
+    QWidget* editButton;
+    void addTools(QVBoxLayout* main);
+    void addActions(QVBoxLayout* main);
+    void addFeedback(QVBoxLayout* main);
+    void scrollOptions(QWidget* anchor);
     bool busy = false;
+    std::function<bool()> applyEdit;
     void openOptions(QWidget* anchor, const QString& title);
     void textOptions(QWidget* anchor);
     void pickerOptions(QWidget* anchor);

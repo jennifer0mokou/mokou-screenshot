@@ -1,4 +1,5 @@
 #include "textoverlay.h"
+#include "textresult.h"
 #include <QApplication>
 #include <QClipboard>
 #include <QContextMenuEvent>
@@ -62,6 +63,7 @@ struct TextOverlay::State {
     };
     std::vector<Item> items;
     QList<TextBlock> source;
+    QList<QRectF> boxes;
     QRectF region;
     bool translated = false;
     QString all;
@@ -124,6 +126,14 @@ void TextOverlay::setResults(const QList<TextBlock>& blocks, const QRectF& regio
         } else
             displayed.append(block);
     }
+    QList<QRectF> positions;
+    for (const auto& block : std::as_const(displayed)) {
+        positions.append(
+            QRectF(region.x() + block.box.x() * region.width(), region.y() + block.box.y() * region.height(),
+                block.box.width() * region.width(), block.box.height() * region.height()));
+    }
+    auto sorted = positions;
+    std::sort(sorted.begin(), sorted.end(), [](QRectF a, QRectF b) { return a.top() < b.top(); });
     for (qsizetype i = 0; i < displayed.size(); ++i) {
         const auto& block = displayed[i];
         if (!s.all.isEmpty())
@@ -131,21 +141,24 @@ void TextOverlay::setResults(const QList<TextBlock>& blocks, const QRectF& regio
         const int start = s.all.size();
         const QString text = translated && !block.translation.isEmpty() ? block.translation : block.source;
         s.all += text;
-        QRectF bounds(region.x() + block.box.x() * region.width(),
-            region.y() + block.box.y() * region.height(), block.box.width() * region.width(),
-            block.box.height() * region.height());
+        s.boxes.append(block.box);
+        const auto breaks = text.count('\n');
+        for (qsizetype j = 0; j < breaks; ++j)
+            s.boxes.append(QRectF());
+        QRectF bounds = positions.at(i);
         const bool unplaced = bounds.width() < 1 || bounds.height() < 1;
         if (unplaced) {
             bounds = QRectF(fallbackX, fallbackY, fallbackWidth, 50).intersected(s.area);
             fallbackY = qMin(qreal(s.area.bottom() - 50), bounds.bottom() + 8);
         } else {
-            for (qsizetype j = 0; j < displayed.size(); ++j) {
-                const auto b = displayed[j].box;
-                const QRectF next(region.x() + b.x() * region.width(), region.y() + b.y() * region.height(),
-                    b.width() * region.width(), b.height() * region.height());
-                if (j != i && next.center().y() > bounds.center().y() && next.top() > bounds.top()
-                    && next.left() < bounds.right() && next.right() > bounds.left())
-                    bounds.setBottom(qMin(bounds.bottom(), next.top()));
+            auto it = std::upper_bound(sorted.cbegin(), sorted.cend(), bounds.top(),
+                [](qreal y, QRectF box) { return y < box.top(); });
+            for (; it != sorted.cend() && it->top() < bounds.bottom(); ++it) {
+                if (it->center().y() > bounds.center().y() && it->left() < bounds.right()
+                    && it->right() > bounds.left()) {
+                    bounds.setBottom(it->top());
+                    break;
+                }
             }
         }
         QFont textFont = font();
@@ -175,8 +188,10 @@ void TextOverlay::setResults(const QList<TextBlock>& blocks, const QRectF& regio
             layout = layoutText(text, textFont, bounds.width());
         }
         const bool overflow = !fits(layout, bounds.size());
-        bounds.setWidth(qMax(1.0, qMin(bounds.width(), std::ceil(layout.width))));
-        bounds.setHeight(qMax(1.0, qMin(bounds.height(), std::ceil(layout.height))));
+        if (unplaced) {
+            bounds.setWidth(qMax(1.0, qMin(bounds.width(), std::ceil(layout.width))));
+            bounds.setHeight(qMax(1.0, qMin(bounds.height(), std::ceil(layout.height))));
+        }
         s.items.push_back({ text, bounds, bounds, textFont, std::move(layout), start, overflow });
     }
     updateMask();
@@ -189,6 +204,26 @@ QString TextOverlay::plainText() const
 QString TextOverlay::selectedText() const
 {
     return state->all.mid(qMin(state->anchor, state->cursor), qAbs(state->cursor - state->anchor));
+}
+QString TextOverlay::copyText(bool allIfEmpty) const
+{
+    const int first = qMin(state->cursor, state->anchor);
+    const bool all = allIfEmpty && state->cursor == state->anchor;
+    const auto text = all ? state->all : selectedText();
+    if (!mergeParagraphs)
+        return text;
+    return TextResult::paragraphs(
+        text, state->boxes.mid(all ? 0 : QStringView(state->all).left(first).count('\n')));
+}
+void TextOverlay::paintBackgrounds(QPainter& painter) const
+{
+    if (!isVisible())
+        return;
+    for (const auto& item : state->items) {
+        const qreal pad = qBound(1., item.collapsed.height() * .16, 6.);
+        painter.fillRect(
+            item.collapsed.adjusted(-pad, -pad, pad, pad), QColor(241, 248, 244, state->opacity));
+    }
 }
 QRectF TextOverlay::blockBounds(int i) const
 {
@@ -227,7 +262,8 @@ void TextOverlay::paintEvent(QPaintEvent*)
         const auto& item = s.items[i];
         painter.save();
         painter.setClipRect(item.bounds);
-        painter.fillRect(item.bounds, QColor(241, 248, 244, s.opacity));
+        if (i == s.expanded)
+            painter.fillRect(item.bounds, QColor(241, 248, 244, 255));
         QList<QTextLayout::FormatRange> formats;
         const int first = qMax(item.start, qMin(s.anchor, s.cursor));
         const int last = qMin(item.start + int(item.text.size()), qMax(s.anchor, s.cursor));
@@ -358,8 +394,7 @@ void TextOverlay::keyPressEvent(QKeyEvent* e)
 {
     auto& s = *state;
     if (e->matches(QKeySequence::Copy)) {
-        if (!selectedText().isEmpty())
-            QApplication::clipboard()->setText(selectedText());
+        QApplication::clipboard()->setText(copyText(true));
     } else if (e->matches(QKeySequence::SelectAll)) {
         selectAll();
     } else if (e->key() == Qt::Key_Escape && (s.anchor != s.cursor || s.expanded >= 0)) {
@@ -411,7 +446,7 @@ void TextOverlay::wheelEvent(QWheelEvent* e)
 void TextOverlay::contextMenuEvent(QContextMenuEvent* e)
 {
     QMenu menu(this);
-    auto copy = menu.addAction("复制", this, [this] { QApplication::clipboard()->setText(selectedText()); });
+    auto copy = menu.addAction("复制", this, [this] { QApplication::clipboard()->setText(copyText()); });
     copy->setEnabled(!selectedText().isEmpty());
     menu.addAction("全选", this, &TextOverlay::selectAll);
     menu.exec(e->globalPos());
