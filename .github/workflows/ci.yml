@@ -30,3 +30,38 @@ jobs:
         run: ctest --test-dir build --output-on-failure
       - name: Check install tree
         run: DESTDIR="$PWD/stage" cmake --install build
+
+  release:
+    needs: fedora
+    if: github.event_name == 'push' && github.event.created && startsWith(github.ref, 'refs/tags/v')
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    permissions:
+      contents: write
+    steps:
+      - uses: actions/checkout@de0fac2e4500dabe0009e67214ff5f5447ce83dd
+        with:
+          persist-credentials: false
+      - name: Check annotated release tag
+        id: tag
+        shell: bash
+        run: |
+          [[ $GITHUB_REF_NAME =~ ^v[0-9]+\.[0-9]+\.[0-9]+$ ]] || exit 0
+          # Checkout can peel an annotated tag. Verify the original object separately.
+          git fetch --no-tags --depth=1 origin "$GITHUB_REF:refs/release/candidate"
+          [[ $(git cat-file -t refs/release/candidate) == tag ]] || exit 0
+          subject=$(git for-each-ref --format='%(subject)' refs/release/candidate)
+          [[ $subject == "Publish Mokou Screenshot $GITHUB_REF_NAME" ]] || exit 0
+          test "$(git rev-parse 'refs/release/candidate^{commit}')" = "$(git rev-parse HEAD)"
+          echo "publish=true" >> "$GITHUB_OUTPUT"
+      - name: Package checked source
+        if: steps.tag.outputs.publish == 'true'
+        run: ./scripts/package.sh "$GITHUB_REF_NAME"
+      - name: Publish source and checksums
+        if: steps.tag.outputs.publish == 'true'
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          gh release create "$GITHUB_REF_NAME" --verify-tag \
+            --title "Mokou Screenshot $GITHUB_REF_NAME" --notes-file dist/RELEASE.md \
+            "dist/mokou-screenshot-${GITHUB_REF_NAME#v}.tar.gz" dist/SHA256SUMS

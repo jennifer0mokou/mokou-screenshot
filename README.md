@@ -2,7 +2,7 @@
 
 用于 **Fedora KDE Plasma Wayland** 的截图、标注与区域录屏工具。按 **PrtScn** 冻结桌面，框选后继续调整；保存时写入 PNG 并复制图片到剪切板。
 
-开发版本 **0.5.2** · [MIT](LICENSE) · [版本记录](docs/CHANGELOG.md)
+[**下载 v0.5.2 源码包**](https://github.com/jennifer0mokou/mokou-screenshot/releases/download/v0.5.2/mokou-screenshot-0.5.2.tar.gz) · [校验文件](https://github.com/jennifer0mokou/mokou-screenshot/releases/download/v0.5.2/SHA256SUMS) · [更新说明](https://github.com/jennifer0mokou/mokou-screenshot/releases/tag/v0.5.2) · [MIT](LICENSE)
 
 ![截图编辑与原位文字选择](docs/images/editor.png)
 
@@ -17,15 +17,23 @@
 
 ## 安装
 
-目标环境为 KDE Plasma Wayland。需要 Qt ≥ 6.8、KPipeWire ≥ 6.7，以及以下 Fedora 构建依赖：
+这是源码发行版，适用于 Fedora KDE Plasma Wayland，依赖 Qt ≥ 6.8 和 KPipeWire ≥ 6.7。将页面顶部的源码包和校验文件下载到同一目录，校验通过后再解压。使用 Git 克隆的用户可直接进入仓库根目录。
 
 ```bash
-sudo dnf install gcc-c++ cmake ninja-build extra-cmake-modules \
+sha256sum --check SHA256SUMS
+tar -xzf mokou-screenshot-0.5.2.tar.gz
+cd mokou-screenshot-0.5.2
+```
+
+安装构建依赖。如果正在升级，先从托盘退出旧版。
+
+```bash
+sudo dnf install git python3 dbus-daemon gcc-c++ cmake ninja-build extra-cmake-modules \
   qt6-qtbase-devel qt6-qtwayland-devel kf6-kglobalaccel-devel \
   kpipewire-devel layer-shell-qt-devel plasma-wayland-protocols-devel
 ```
 
-下载或克隆源码，在工程根目录运行：
+在源码根目录安装并启动。默认安装会联网准备本地 OCR 和二维码识别环境。
 
 ```bash
 # 本地 OCR 还需要 uv；安装脚本会准备独立的 Python 3.12 和模型
@@ -73,10 +81,14 @@ RapidOCR 在本地识别，模型只在安装时下载。AI 的地址、模型�
 
 ## 更新与卸载
 
-更新前从托盘退出，再运行安装脚本。卸载使用 `./scripts/uninstall.sh`；它保留截图、录屏、设置和 OCR 环境，并打印环境位置。
+从 0.4.3 升级时，先退出旧版，再按[安装步骤](#安装)运行新版本安装脚本。应用与 OCR worker 的通信格式一同更新，单独替换可执行文件会造成版本不匹配。升级后可以从托盘打开设置，检查保存目录和历史保留数量。
+
+在源码目录运行 `./scripts/uninstall.sh` 可卸载程序。它保留截图、录屏、设置和 OCR 环境，并打印环境位置。
 
 ## 开发与许可
 
-从 [文档索引](docs/README.md) 进入。提交改动请参考 [贡献说明](CONTRIBUTING.md)；发布流程见 [发布说明](docs/RELEASING.md)。
+[版本记录](docs/CHANGELOG.md) · [文档索引与接手指南](docs/README.md) · [报告问题](https://github.com/jennifer0mokou/mokou-screenshot/issues)
+
+提交改动请参考 [贡献说明](CONTRIBUTING.md)；发布流程见 [发布说明](docs/RELEASING.md)。
 
 自有代码采用 MIT；依赖与生成协议绑定的许可见 [第三方声明](THIRD_PARTY_NOTICES.md)。

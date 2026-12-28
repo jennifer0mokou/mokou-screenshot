@@ -14,4 +14,10 @@
 | [贡献说明](../CONTRIBUTING.md) | 代码约定和提交内容 |
 | [第三方许可](../THIRD_PARTY_NOTICES.md) | 系统库、生成协议和 OCR 依赖 |
 
-接手顺序：根目录 AGENTS.md → 架构 → 开发与验证 → 修改对应模块及主题文档。README 讲使用，主题文档讲实现，VERIFICATION 记录证据，CHANGELOG 记录变更。
+## 接手项目
+
+1. 先看[工程约定](../AGENTS.md)和[模块职责](ARCHITECTURE.md)。用 `git status -sb` 和 `git log -1 --oneline` 核对工作区与当前提交。版本号以 [CMakeLists.txt](../CMakeLists.txt) 为准。
+2. 按[开发说明](DEVELOPMENT.md)构建并运行 CTest。涉及窗口、托盘和滚动时再跑独立 KWin 检查。真实模型、实机交互和离屏测试各自的覆盖范围见[验证记录](VERIFICATION.md)。
+3. 改动行为时同步对应主题文档和验证记录。准备发布时按[发布流程](RELEASING.md)核对标签、源码包和下载链接。历史版本的测试数据保留原版本标记。
+
+[最新正式版](https://github.com/jennifer0mokou/mokou-screenshot/releases/latest) · [构建记录](https://github.com/jennifer0mokou/mokou-screenshot/actions/workflows/ci.yml) · [问题跟踪](https://github.com/jennifer0mokou/mokou-screenshot/issues)

@@ -11,3 +11,5 @@ __pycache__/
 *.onnx
 *.pem
 *.key
+
+/.ruff_cache/

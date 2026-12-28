@@ -5,7 +5,7 @@
 ## 构建与安装
 
 ```bash
-sudo dnf install gcc-c++ cmake ninja-build extra-cmake-modules \
+sudo dnf install git python3 dbus-daemon gcc-c++ cmake ninja-build extra-cmake-modules \
   qt6-qtbase-devel qt6-qtwayland-devel kf6-kglobalaccel-devel \
   kpipewire-devel layer-shell-qt-devel plasma-wayland-protocols-devel
 
@@ -76,6 +76,15 @@ cmake --build build --target editor-benchmark --parallel 4
 ```
 
 录屏诊断约两秒，可加 --check-audio、--check-webm 或 --check-cancel-start。真实模型检查见 [OCR](OCR.md)，当前结果见 [验证记录](VERIFICATION.md)。
+
+## 本地目录
+
+| 路径 | 用途和清理方式 |
+| --- | --- |
+| `build/` | CMake 和 Ninja 的构建产物。停止构建后可清理，再用本页的构建命令生成 |
+| `dist/` | 本地打包目录，来源为已提交的 Git 树。发布前核对版本和校验值 |
+| `.artifacts/` | 私有验证记录和回滚备份。清理前核实内容，保留无法重建的原件，不跟随指向安装环境的符号链接 |
+| `~/.local/share/mokou-screenshot/ocr/` | 默认安装的 worker、模型和虚拟环境，独立于仓库 |
 
 ## 配置与维护
 

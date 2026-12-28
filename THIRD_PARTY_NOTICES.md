@@ -1,10 +1,10 @@
 # 第三方软件
 
-MokouScreenshot 的自有源码、图标和文档采用 [MIT](LICENSE)。以下依赖保留各自许可；MIT 不替代它们的许可证。
+Mokou Screenshot 的自有源码、图标和文档采用 [MIT](LICENSE)。以下依赖保留各自许可；MIT 不替代它们的许可证。
 
 | 组件 | 使用方式 | 上游许可与来源 |
 | --- | --- | --- |
-| Qt 6 | 动态链接 Concurrent、Widgets、DBus、Network、WaylandClient | [LGPL-3.0／GPL／商业许可](https://www.qt.io/licensing/) |
+| Qt 6 | 动态链接 Concurrent、Widgets、DBus、Network、WaylandClient | [LGPL-3.0／GPL／商业许可](https://www.qt.io/development/qt-framework/qt-licensing) |
 | KDE KGlobalAccel | 动态链接，全局快捷键 | [LGPL-2.0-or-later](https://invent.kde.org/frameworks/kglobalaccel) |
 | KPipeWire | 动态链接，视频编码 | [LGPL-2.1／LGPL-3.0 等](https://invent.kde.org/plasma/kpipewire) |
 | LayerShellQt | 动态链接，Wayland 覆盖层 | [LGPL-3.0-or-later 等](https://invent.kde.org/plasma/layer-shell-qt) |

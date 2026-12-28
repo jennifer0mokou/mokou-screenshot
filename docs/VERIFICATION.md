@@ -1,6 +1,6 @@
 # 验证
 
-开发版 **0.5.2**，2026-12-28。Fedora 45，Plasma Wayland，KWin 与 KPipeWire 6.8.4，Qt 6.12.1，GCC 16.2.1。
+**0.5.2**，2026-12-28。Fedora 45，Plasma Wayland，KWin 与 KPipeWire 6.8.4，Qt 6.12.1，GCC 16.2.1。
 
 ## 自动检查
 

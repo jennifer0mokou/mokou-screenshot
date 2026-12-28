@@ -13,17 +13,22 @@ ROOT = Path(__file__).resolve().parents[1]
 
 class RepositoryCheck(unittest.TestCase):
     def test_document_links_and_python_sources(self):
-        for path in [
-            ROOT / "README.md",
-            ROOT / "AGENTS.md",
-            ROOT / "THIRD_PARTY_NOTICES.md",
-            *ROOT.glob("docs/**/*.md"),
-        ]:
+        for path in [*ROOT.glob("*.md"), *ROOT.glob("docs/**/*.md")]:
             for target in re.findall(r"\]\(([^)]+)\)", path.read_text()):
-                if "://" not in target and not target.startswith("#"):
-                    self.assertTrue(
-                        (path.parent / target.split("#")[0]).exists(), (path, target)
+                if "://" in target:
+                    continue
+                name, _, anchor = target.partition("#")
+                linked = path.parent / name if name else path
+                self.assertTrue(linked.is_file(), (path, target))
+                if anchor and linked.suffix == ".md":
+                    headings = re.findall(
+                        r"^#+ (.+)$", linked.read_text(), re.MULTILINE
                     )
+                    slugs = [
+                        re.sub(r"[^\w -]", "", h.lower()).replace(" ", "-")
+                        for h in headings
+                    ]
+                    self.assertIn(anchor, slugs, (path, target))
         for path in [*ROOT.glob("ocr/*.py"), Path(__file__)]:
             ast.parse(path.read_text(), filename=str(path))
         for path in [*ROOT.glob("scripts/*.sh"), *ROOT.glob("tests/*.sh")]:
