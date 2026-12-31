@@ -4,13 +4,39 @@
 #include <QSettings>
 #include <QStandardPaths>
 #include <QUuid>
+QString Settings::defaultImageDirectory()
+{
+    return QDir(QStandardPaths::writableLocation(QStandardPaths::PicturesLocation)).filePath("屏幕截图");
+}
+QString Settings::defaultVideoDirectory()
+{
+    return QDir(QStandardPaths::writableLocation(QStandardPaths::MoviesLocation)).filePath("屏幕录制");
+}
+QString Settings::imageDirectory() const
+{
+    return customImageDirectory.isEmpty() ? defaultImageDirectory() : customImageDirectory;
+}
+QString Settings::videoDirectory() const
+{
+    return customVideoDirectory.isEmpty() ? defaultVideoDirectory() : customVideoDirectory;
+}
 Settings::Settings()
 {
     QSettings s;
-    const auto pictures = QStandardPaths::writableLocation(QStandardPaths::PicturesLocation);
-    const auto movies = QStandardPaths::writableLocation(QStandardPaths::MoviesLocation);
-    imageDirectory = s.value("storage/images", pictures + "/屏幕截图").toString();
-    videoDirectory = s.value("storage/videos", movies + "/屏幕录制").toString();
+    customImageDirectory = s.value("storage/images").toString();
+    customVideoDirectory = s.value("storage/videos").toString();
+    // Older versions also persisted resolved defaults on unrelated preference changes.
+    if (!s.value("storage/explicitDirectories", false).toBool()) {
+        const auto home = QDir::home();
+        if (customImageDirectory == defaultImageDirectory()
+            || customImageDirectory == home.filePath("图片/屏幕截图")
+            || customImageDirectory == home.filePath("Pictures/屏幕截图"))
+            customImageDirectory.clear();
+        if (customVideoDirectory == defaultVideoDirectory()
+            || customVideoDirectory == home.filePath("视频/屏幕录制")
+            || customVideoDirectory == home.filePath("Videos/屏幕录制"))
+            customVideoDirectory.clear();
+    }
     api.baseUrl = s.value("api/baseUrl").toString();
     api.model = s.value("api/model").toString();
     api.systemPrompt = s.value("api/systemPrompt", api.systemPrompt).toString();
@@ -61,8 +87,15 @@ bool Settings::save(QString* error) const
     s.setValue("storage/historyLimit", historyLimit);
     s.setValue("editor/scrollInterval", scrollInterval);
     s.setValue("storage/compression", pngCompression);
-    s.setValue("storage/images", imageDirectory);
-    s.setValue("storage/videos", videoDirectory);
+    s.setValue("storage/explicitDirectories", true);
+    const auto saveDirectory = [&s](const QString& key, const QString& path) {
+        if (path.isEmpty())
+            s.remove(key);
+        else
+            s.setValue(key, path);
+    };
+    saveDirectory("storage/images", customImageDirectory);
+    saveDirectory("storage/videos", customVideoDirectory);
     s.setValue("api/baseUrl", api.baseUrl);
     s.setValue("api/useEnvironmentKey", useEnvironmentKey);
     s.setValue("api/model", api.model);

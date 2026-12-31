@@ -51,7 +51,7 @@ int main(int argc, char** argv)
     }
     if (parser.isSet("record-check")) {
         Settings settings;
-        settings.videoDirectory = parser.value("record-check");
+        settings.customVideoDirectory = parser.value("record-check");
         Recorder recorder;
         if (parser.isSet("check-webm"))
             settings.videoFormat = "webm";

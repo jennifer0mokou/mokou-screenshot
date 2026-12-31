@@ -1,5 +1,13 @@
 # 验证
 
+## 保存目录跟随系统（未发布）
+
+RelWithDebInfo 构建和七组 CTest 通过。lifecycle-check 使用临时 XDG 配置模拟中文、英文和其他目录之间的切换。合成画布在应用启动后更改图片目录，验证保存失败后重试、新目录中的 PNG 和剪切板一致。另覆盖旧配置识别、两项独立切换、固定当前默认值、恢复自动及保存无关偏好。
+
+真实 Wayland 会话使用隔离配置运行 `directoryPreferences`、`legacyDirectories` 和 `settingsRoundTrip` 通过。录屏仅验证目录解析，未实际录制视频。
+
+## 已发布版本
+
 **0.5.2**，2026-12-28。Fedora 45，Plasma Wayland，KWin 与 KPipeWire 6.8.4，Qt 6.12.1，GCC 16.2.1。
 
 ## 自动检查

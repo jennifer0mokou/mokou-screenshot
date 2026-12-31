@@ -110,8 +110,9 @@ void Application::setupTray()
     });
     menu->addAction("设置", this, &Application::ShowSettings);
     menu->addAction("打开截图目录", this, [this] {
-        QDir().mkpath(settings.imageDirectory);
-        QDesktopServices::openUrl(QUrl::fromLocalFile(settings.imageDirectory));
+        const auto directory = settings.imageDirectory();
+        QDir().mkpath(directory);
+        QDesktopServices::openUrl(QUrl::fromLocalFile(directory));
     });
     stopAction = menu->addAction("停止录屏", this, &Application::Stop);
     stopAction->setEnabled(false);
@@ -416,7 +417,7 @@ void Application::saveImage(std::function<QImage()> compose, QDialog* source)
                 qApp->quit();
         });
     work->setFuture(QtConcurrent::run(
-        [compose = std::move(compose), dir = settings.imageDirectory, compression = settings.pngCompression] {
+        [compose = std::move(compose), dir = settings.imageDirectory(), compression = settings.pngCompression] {
             return ImageOutput::write(compose(), dir, compression);
         }));
 }
@@ -430,7 +431,7 @@ void Application::openHistory()
         history->activateWindow();
         return;
     }
-    history = new HistoryDialog(settings.imageDirectory, settings.historyLimit);
+    history = new HistoryDialog(settings.imageDirectory(), settings.historyLimit);
     history->setAttribute(Qt::WA_DeleteOnClose);
     connect(history, &HistoryDialog::pinRequested, this,
         [this](const QImage& image) { pin(image, QCursor::pos()); });

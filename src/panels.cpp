@@ -82,21 +82,42 @@ SettingsDialog::SettingsDialog(Settings& s, QWidget* parent)
     auto interval = number("滚动截图采样间隔", 250, 2000, s.scrollInterval, " ms");
     interval->setSingleStep(50);
     section(general, "保存与历史");
-    const auto directory = [&](const QString& name, const QString& value) {
-        auto line = new QLineEdit(value);
+    struct DirectoryRow {
+        QLineEdit* path;
+        QCheckBox* follow;
+    };
+    const auto directory = [&](const QString& name, const QString& id, const QString& custom,
+                               QString (*systemPath)()) {
+        auto line = new QLineEdit(custom.isEmpty() ? systemPath() : custom);
+        line->setObjectName(id);
         auto row = new QHBoxLayout;
-        row->addWidget(line);
+        row->addWidget(line, 1);
         auto choose = new QPushButton("选择…");
         row->addWidget(choose);
+        auto follow = new QCheckBox("跟随系统");
+        follow->setObjectName(id + "Follow");
+        follow->setChecked(custom.isEmpty());
+        row->addWidget(follow);
         general->addRow(name, row);
-        connect(choose, &QPushButton::clicked, this, [this, line] {
-            const auto value = QFileDialog::getExistingDirectory(this, "选择保存目录", line->text());
-            if (!value.isEmpty())
-                line->setText(value);
+        connect(follow, &QCheckBox::clicked, this, [line, systemPath, previous = custom](bool checked) mutable {
+            if (checked) {
+                previous = line->text();
+                line->setText(systemPath());
+            } else if (!previous.isEmpty())
+                line->setText(previous);
         });
-        return line;
+        connect(line, &QLineEdit::textEdited, this, [follow] { follow->setChecked(false); });
+        connect(choose, &QPushButton::clicked, this, [this, line, follow] {
+            const auto value = QFileDialog::getExistingDirectory(this, "选择保存目录", line->text());
+            if (!value.isEmpty()) {
+                line->setText(value);
+                follow->setChecked(false);
+            }
+        });
+        return DirectoryRow { line, follow };
     };
-    auto pictures = directory("截图目录", s.imageDirectory);
+    auto pictures = directory(
+        "截图目录", "imageDirectory", s.customImageDirectory, Settings::defaultImageDirectory);
     auto compression = new QComboBox;
     compression->addItems({ "快速无损", "标准无损" });
     compression->setCurrentIndex(s.pngCompression < 0 ? 1 : 0);
@@ -109,7 +130,8 @@ SettingsDialog::SettingsDialog(Settings& s, QWidget* parent)
     general->addRow(note);
     auto notify = toggle(general, "截图保存后显示通知", s.notifySave);
     section(general, "录屏与快捷键");
-    auto videos = directory("录屏目录", s.videoDirectory);
+    auto videos = directory(
+        "录屏目录", "videoDirectory", s.customVideoDirectory, Settings::defaultVideoDirectory);
     auto format = new QComboBox;
     format->addItems({ "MP4", "WebM" });
     format->setCurrentIndex(s.videoFormat == "webm" ? 1 : 0);
@@ -234,7 +256,7 @@ SettingsDialog::SettingsDialog(Settings& s, QWidget* parent)
     buttons->button(QDialogButtonBox::Cancel)->setText("取消");
     connect(buttons, &QDialogButtonBox::rejected, this, &QDialog::reject);
     connect(buttons, &QDialogButtonBox::accepted, this, [=, &s, this] {
-        if (!QDir::isAbsolutePath(pictures->text()) || !QDir::isAbsolutePath(videos->text())) {
+        if (!QDir::isAbsolutePath(pictures.path->text()) || !QDir::isAbsolutePath(videos.path->text())) {
             QMessageBox::warning(this, "目录需要绝对路径", "请选择完整的本地目录路径。");
             return;
         }
@@ -263,8 +285,8 @@ SettingsDialog::SettingsDialog(Settings& s, QWidget* parent)
         candidate.historyLimit = history->value();
         candidate.pngCompression = compression->currentIndex() == 0 ? 20 : -1;
         candidate.useEnvironmentKey = environment->isChecked();
-        candidate.imageDirectory = pictures->text();
-        candidate.videoDirectory = videos->text();
+        candidate.customImageDirectory = pictures.follow->isChecked() ? QString() : pictures.path->text();
+        candidate.customVideoDirectory = videos.follow->isChecked() ? QString() : videos.path->text();
         candidate.frameRate = fps->value();
         candidate.videoFormat = format->currentIndex() == 1 ? "webm" : "mp4";
         candidate.localOcr = backend->currentIndex() == 0;

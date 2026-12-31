@@ -130,8 +130,9 @@ void Recorder::start(const QRect& region, const Settings& s, bool sys, bool mic)
         emit failed("录屏选区至少需要 2 × 2 像素。");
         return;
     }
-    if (!QDir().mkpath(s.videoDirectory)) {
-        emit failed("无法创建录屏目录：" + s.videoDirectory);
+    const auto directory = s.videoDirectory();
+    if (!QDir().mkpath(directory)) {
+        emit failed("无法创建录屏目录：" + directory);
         return;
     }
     if (!manager)
@@ -152,8 +153,8 @@ void Recorder::start(const QRect& region, const Settings& s, bool sys, bool mic)
         return;
     }
     format = mp4 ? "mp4" : "webm";
-    output = uniqueOutputPath(s.videoDirectory, format);
-    temporary = std::make_unique<QTemporaryDir>(s.videoDirectory + "/.mokou-XXXXXX");
+    output = uniqueOutputPath(directory, format);
+    temporary = std::make_unique<QTemporaryDir>(directory + "/.mokou-XXXXXX");
     if (!temporary->isValid()) {
         video.reset();
         temporary.reset();

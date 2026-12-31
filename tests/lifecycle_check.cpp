@@ -3,6 +3,7 @@
 #include "panels.h"
 #include "textoverlay.h"
 #include <QApplication>
+#include <QCheckBox>
 #include <QClipboard>
 #include <QComboBox>
 #include <QDialogButtonBox>
@@ -14,6 +15,7 @@
 #include <QJsonObject>
 #include <QKeyEvent>
 #include <QLabel>
+#include <QLineEdit>
 #include <QMimeData>
 #include <QPlainTextEdit>
 #include <QPushButton>
@@ -42,23 +44,50 @@ private:
         QKeyEvent escape(QEvent::KeyPress, Qt::Key_Escape, Qt::NoModifier);
         QCoreApplication::sendEvent(widget, &escape);
     }
+    void setUserDirs(QFile& file, const QString& images, const QString& videos)
+    {
+        QVERIFY(file.open(QIODevice::WriteOnly | QIODevice::Truncate));
+        const auto entries = QString("XDG_PICTURES_DIR=\"%1\"\nXDG_VIDEOS_DIR=\"%2\"\n")
+                                 .arg(images, videos)
+                                 .toUtf8();
+        QCOMPARE(file.write(entries), entries.size());
+        file.close();
+    }
 private slots:
+    void saveThenCopyOnly_data()
+    {
+        QTest::addColumn<bool>("follow");
+        QTest::newRow("custom path") << false;
+        QTest::newRow("system path changes while running") << true;
+    }
     void saveThenCopyOnly()
     {
+        QFETCH(bool, follow);
         QTemporaryDir directory;
         QVERIFY(directory.isValid());
         QSettings config;
+        QDir root(qEnvironmentVariable("XDG_CONFIG_HOME"));
+        QVERIFY(root.mkpath("."));
+        QFile userDirs(root.filePath("user-dirs.dirs"));
         const auto clear = qScopeGuard([&] {
+            userDirs.remove();
             config.clear();
             config.sync();
         });
-        const auto path = directory.filePath("screenshots");
-        config.setValue("storage/images", path);
+        const auto path = directory.filePath(follow ? "屏幕截图" : "screenshots");
+        if (follow)
+            setUserDirs(userDirs, directory.filePath("old"), directory.filePath("videos"));
+        else
+            config.setValue("storage/images", path);
         config.setValue("storage/notify", false);
         QFile blocker(path);
         QVERIFY(blocker.open(QIODevice::WriteOnly));
         blocker.close();
         Application controller;
+        if (follow) {
+            setUserDirs(userDirs, directory.path(), directory.filePath("videos"));
+            QCOMPARE(Settings::defaultImageDirectory(), path);
+        }
         const auto select = [](QWidget* overlay) {
             QTest::mousePress(overlay, Qt::LeftButton, {}, QPoint(40, 100));
             QTest::mouseRelease(overlay, Qt::LeftButton, {}, QPoint(500, 350));
@@ -91,6 +120,87 @@ private slots:
         QCOMPARE(clipboard->image().size(), QSize(460, 250));
         QCOMPARE(QDir(path).entryList(QDir::Files).size(), 1);
         QCOMPARE(History::entries(path, 20), saved);
+    }
+    void directoryPreferences()
+    {
+        QSettings config;
+        QDir root(qEnvironmentVariable("XDG_CONFIG_HOME"));
+        QVERIFY(root.mkpath("."));
+        QFile userDirs(root.filePath("user-dirs.dirs"));
+        const auto clear = qScopeGuard([&] {
+            userDirs.remove();
+            config.clear();
+            config.sync();
+        });
+        setUserDirs(userDirs, root.filePath("图片"), root.filePath("视频"));
+        Settings settings;
+        QCOMPARE(settings.imageDirectory(), root.filePath("图片/屏幕截图"));
+        QCOMPARE(settings.videoDirectory(), root.filePath("视频/屏幕录制"));
+        QString error;
+        settings.pickerZoom = 9;
+        QVERIFY(settings.save(&error));
+        QVERIFY(!config.contains("storage/images"));
+        QVERIFY(!config.contains("storage/videos"));
+        setUserDirs(userDirs, root.filePath("Pictures"), root.filePath("Videos"));
+        QCOMPARE(settings.imageDirectory(), root.filePath("Pictures/屏幕截图"));
+        QCOMPARE(settings.videoDirectory(), root.filePath("Videos/屏幕录制"));
+
+        SettingsDialog dialog(settings);
+        dialog.show();
+        auto images = dialog.findChild<QCheckBox*>("imageDirectoryFollow");
+        auto videos = dialog.findChild<QCheckBox*>("videoDirectoryFollow");
+        auto path = dialog.findChild<QLineEdit*>("imageDirectory");
+        QVERIFY(images && videos && path);
+        QVERIFY(images->isChecked() && videos->isChecked());
+        QCOMPARE(path->text(), settings.imageDirectory());
+        path->selectAll();
+        QTest::keyClicks(path, "/tmp/custom");
+        QVERIFY(!images->isChecked() && videos->isChecked());
+        images->click();
+        QCOMPARE(path->text(), settings.imageDirectory());
+        images->click();
+        QCOMPARE(path->text(), QString("/tmp/custom"));
+        dialog.findChild<QPushButton*>("apply")->click();
+        QCOMPARE(dialog.result(), int(QDialog::Accepted));
+        setUserDirs(userDirs, root.filePath("Photos"), root.filePath("Clips"));
+        Settings loaded;
+        QCOMPARE(loaded.imageDirectory(), QString("/tmp/custom"));
+        QCOMPARE(loaded.videoDirectory(), root.filePath("Clips/屏幕录制"));
+
+        // Explicitly pin the current default, and restore automatic screenshot storage.
+        SettingsDialog reset(loaded);
+        reset.findChild<QCheckBox*>("imageDirectoryFollow")->click();
+        reset.findChild<QCheckBox*>("videoDirectoryFollow")->click();
+        reset.findChild<QPushButton*>("apply")->click();
+        QCOMPARE(reset.result(), int(QDialog::Accepted));
+        Settings pinned;
+        setUserDirs(userDirs, root.filePath("Pictures"), root.filePath("Videos"));
+        QCOMPARE(pinned.imageDirectory(), root.filePath("Pictures/屏幕截图"));
+        QCOMPARE(pinned.videoDirectory(), root.filePath("Clips/屏幕录制"));
+        QCOMPARE(Settings().videoDirectory(), pinned.videoDirectory());
+    }
+    void legacyDirectories()
+    {
+        QSettings config;
+        const auto clear = qScopeGuard([&] {
+            config.clear();
+            config.sync();
+        });
+        config.setValue("storage/images", QDir::home().filePath("图片/屏幕截图"));
+        config.setValue("storage/videos", QDir::home().filePath("视频/屏幕录制"));
+        Settings defaults;
+        QVERIFY(defaults.customImageDirectory.isEmpty());
+        QVERIFY(defaults.customVideoDirectory.isEmpty());
+        const auto custom = QDir::home().filePath("archive/屏幕截图");
+        config.setValue("storage/images", custom);
+        config.setValue("storage/videos", Settings::defaultVideoDirectory());
+        Settings mixed;
+        QCOMPARE(mixed.customImageDirectory, custom);
+        QVERIFY(mixed.customVideoDirectory.isEmpty());
+        QString error;
+        QVERIFY(mixed.save(&error));
+        QCOMPARE(config.value("storage/images").toString(), custom);
+        QVERIFY(!config.contains("storage/videos"));
     }
     void settingsRoundTrip()
     {

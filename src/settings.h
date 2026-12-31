@@ -13,8 +13,13 @@ struct ApiProfile {
     QString describePrompt = QStringLiteral("描述截图的主要信息，简洁明确。");
 };
 struct Settings {
-    QString imageDirectory;
-    QString videoDirectory;
+    // Empty overrides follow the current XDG directories, even while the tray is running.
+    QString customImageDirectory;
+    QString customVideoDirectory;
+    static QString defaultImageDirectory();
+    static QString defaultVideoDirectory();
+    QString imageDirectory() const;
+    QString videoDirectory() const;
     QString targetLanguage = QStringLiteral("简体中文");
     QString videoFormat = QStringLiteral("mp4");
     int frameRate = 30;
